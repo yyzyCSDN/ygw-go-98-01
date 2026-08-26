@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>智慧路灯监控台</title>
+<style>
+body { font-family: "Microsoft YaHei", sans-serif; margin: 24px; background: #f2f5f8; }
+h1 { color: #1c3f5f; }
+.panel { background: #fff; border: 1px solid #d7dee6; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.circuit { display: inline-block; border: 1px solid #b9c6d2; border-radius: 6px; padding: 10px 14px; margin: 6px; background: #fbfdfe; }
+.circuit.fault { background: #fde8e8; border-color: #d86a6a; }
+.circuit.local { background: #fdf3d8; border-color: #d6a942; }
+.row { margin: 6px 0; }
+button { margin: 2px 4px; padding: 4px 10px; }
+.log { font-family: Consolas, monospace; font-size: 12px; color: #33475b; max-height: 220px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>智慧路灯监控台</h1>
+<div class="panel">
+  <div class="row">服务版本 <span id="version">-</span>，回路 <span id="circuitCount">-</span> 路，告警 <span id="alarmCount">-</span>，记录 <span id="recordCount">-</span></div>
+  <div id="circuits"></div>
+</div>
+<div class="panel">
+  <div class="row"><button onclick="recoverAll()">恢复重建</button></div>
+</div>
+<div class="panel">
+  <div class="log" id="stream"></div>
+</div>
+<script>
+let circuits = [];
+function refreshStatus() {
+  fetch('/api/status').then(function (r) { return r.json(); }).then(function (data) {
+    document.getElementById('version').textContent = data.version;
+    document.getElementById('circuitCount').textContent = data.circuits.length;
+    document.getElementById('alarmCount').textContent = data.alarms;
+    document.getElementById('recordCount').textContent = data.records;
+    circuits = data.circuits;
+    render();
+  });
+}
+function render() {
+  const host = document.getElementById('circuits');
+  host.textContent = '';
+  circuits.forEach(function (c) {
+    const box = document.createElement('div');
+    box.className = 'circuit' + (c.state === 'fault' ? ' fault' : '') + (c.local ? ' local' : '');
+    box.innerHTML = '<b>' + c.id + '</b> (' + c.group + ') 状态 ' + c.state +
+      ' 亮度 ' + c.level + (c.faulted ? ' 故障' : '') + (c.local ? ' 就地' : '') +
+      '<div class="row">' +
+      '<button onclick="powerOn(\'' + c.id + '\')">送电</button>' +
+      '<button onclick="powerOff(\'' + c.id + '\')">断电</button>' +
+      '<button onclick="dim(\'' + c.id + '\')">调光80</button>' +
+      '<button onclick="markFault(\'' + c.id + '\')">报故障</button>' +
+      '<button onclick="clearFault(\'' + c.id + '\')">解除故障</button>' +
+      '<button onclick="localToggle(\'' + c.id + '\')">就地</button></div>';
+    host.appendChild(box);
+  });
+}
+function post(path, body) {
+  return fetch(path, { method: 'POST', body: body || '' }).then(function (r) { return r.json(); });
+}
+function powerOn(id) { post('/api/lights/' + id + '/on').then(function () { refreshStatus(); }); }
+function powerOff(id) { post('/api/lights/' + id + '/off').then(function () { refreshStatus(); }); }
+function dim(id) { post('/api/lights/' + id + '/dim?level=80&cmd=web-' + Date.now()).then(function () { refreshStatus(); }); }
+function markFault(id) { post('/api/lights/' + id + '/fault').then(function () { refreshStatus(); }); }
+function clearFault(id) { post('/api/lights/' + id + '/clear-fault').then(function () { refreshStatus(); }); }
+function localToggle(id) {
+  const c = circuits.find(function (x) { return x.id === id; });
+  post('/api/lights/' + id + '/local?local=' + (c && !c.local)).then(function () { refreshStatus(); });
+}
+function recoverAll() { post('/api/recover').then(function () { refreshStatus(); }); }
+function streamLog() {
+  const source = new EventSource('/ws/console');
+  const logBox = document.getElementById('stream');
+  source.onmessage = function (ev) {
+    const line = document.createElement('div');
+    line.textContent = ev.data;
+    logBox.appendChild(line);
+    logBox.scrollTop = logBox.scrollHeight;
+  };
+}
+refreshStatus();
+setInterval(refreshStatus, 5000);
+streamLog();
+</script>
+</body>
+</html>
