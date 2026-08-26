@@ -24,6 +24,7 @@ func (s *Service) MarkFault(id string) error {
 	groupName := c.Group
 	s.mu.Unlock()
 	if s.gate != nil {
+		s.gate.NoteFault(id, true)
 		s.gate.NoteState(id, model.StateFault, s.live)
 	}
 	s.publish(model.Event{
@@ -55,6 +56,7 @@ func (s *Service) ClearFault(id string) error {
 	groupName := c.Group
 	s.mu.Unlock()
 	if s.gate != nil {
+		s.gate.NoteFault(id, false)
 		s.gate.NoteState(id, model.StateOff, s.live)
 	}
 	s.publish(model.Event{

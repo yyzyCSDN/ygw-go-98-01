@@ -3,6 +3,16 @@ package group
 func (p *Policy) CanPowerOn(group string, live LiveFunc) bool {
 	ids := p.membersOf(group)
 	for _, id := range ids {
+		// Prefer the live view so a freshly reported fault blocks the group
+		// immediately instead of waiting for the cached fault flag to catch up.
+		if live != nil {
+			if view, ok := live(id); ok {
+				if view.Faulted || view.Local {
+					return false
+				}
+				continue
+			}
+		}
 		p.mu.Lock()
 		faulted := p.faulted[id]
 		local := p.local[id]
