@@ -18,6 +18,10 @@ func (s *Service) PowerOn(id string) error {
 		s.mu.Unlock()
 		return model.ErrLocalHold
 	}
+	if c.Faulted {
+		s.mu.Unlock()
+		return model.ErrFaultBlocked
+	}
 	groupName := c.Group
 	s.mu.Unlock()
 	if s.gate != nil && !s.gate.CanPowerOn(groupName, s.live) {
@@ -37,8 +41,15 @@ func (s *Service) RestorePower(id string) error {
 		s.mu.Unlock()
 		return model.ErrLocalHold
 	}
+	if c.Faulted {
+		s.mu.Unlock()
+		return model.ErrFaultBlocked
+	}
 	groupName := c.Group
 	s.mu.Unlock()
+	if s.gate != nil && !s.gate.CanRestore(groupName, s.live) {
+		return model.ErrGateBlocked
+	}
 	ch := make(chan bool, 1)
 	s.mu.Lock()
 	s.positionWait[id] = ch

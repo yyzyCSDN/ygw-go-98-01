@@ -22,10 +22,16 @@ func (p *Policy) CanPowerOn(group string, live LiveFunc) bool {
 func (p *Policy) CanRestore(group string, live LiveFunc) bool {
 	ids := p.membersOf(group)
 	for _, id := range ids {
+		if live != nil {
+			if view, ok := live(id); ok && view.Faulted {
+				return false
+			}
+		}
 		p.mu.Lock()
+		faulted := p.faulted[id]
 		local := p.local[id]
 		p.mu.Unlock()
-		if local {
+		if faulted || local {
 			return false
 		}
 	}
