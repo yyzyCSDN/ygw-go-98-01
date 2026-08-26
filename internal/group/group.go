@@ -85,9 +85,12 @@ func (p *Policy) NoteCommand(group string, cmd string) {
 }
 
 func (p *Policy) IsCommand(group string, cmd string) bool {
+	if cmd == "" {
+		return false
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return false
+	return p.commands[group] == cmd
 }
 
 func (p *Policy) NoteEvent(ev model.Event) {
