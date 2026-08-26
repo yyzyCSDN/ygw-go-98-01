@@ -87,6 +87,26 @@ func (s *Service) SetLevel(id string, level int, commandID string) error {
 		})
 		return s.recordChange("dim", id)
 	case <-time.After(s.timeout):
+		// 回路未在超时窗口内应答：收尾流程并复位，避免停在执行中导致后续指令排队阻塞。
+		s.mu.Lock()
+		delete(s.pending, id)
+		c.Applying = false
+		c.State = model.StateOn
+		seq := s.nextSeqLocked()
+		c.Seq = seq
+		s.mu.Unlock()
+		if s.gate != nil {
+			s.gate.NoteState(id, model.StateOn, s.live)
+			s.gate.NoteDim(groupName, false)
+		}
+		s.publish(model.Event{
+			Circuit: id,
+			Group:   groupName,
+			Action:  "dim_timeout",
+			State:   model.StateOn,
+			Seq:     seq,
+		})
+		_ = s.recordChange("dim_timeout", id)
 		return model.ErrDimTimeout
 	}
 }
