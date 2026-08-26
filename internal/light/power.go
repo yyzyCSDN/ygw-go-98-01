@@ -131,7 +131,9 @@ func (s *Service) powerOffInternal(id string, action string) error {
 		return model.ErrInvalid
 	}
 	if err := s.sw.Trip(id); err != nil {
-		_ = err
+		// 断电动作未真正执行：不可标记为已断电或上报“已断电”，
+		// 否则监控会误显示断电而回路仍带电，且无法重新下发。
+		return err
 	}
 	s.mu.Lock()
 	c.State = model.StateOff
